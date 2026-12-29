@@ -1,4 +1,4 @@
-name: Update ClipDeck Manifest
+name: Update Scoop Manifests
 
 on:
   schedule:
@@ -9,12 +9,12 @@ permissions:
   contents: write
 
 jobs:
-  update-clipdeck:
+  update-manifests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check latest ClipDeck release and update manifest
+      - name: Check latest releases and update manifests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -26,61 +26,83 @@ jobs:
           import urllib.request
           from pathlib import Path
 
-          repo = "onurcee1/ClipDeck"
-          api = f"https://api.github.com/repos/{repo}/releases/latest"
-          headers = {"User-Agent": "scoop-bucket-updater", "Accept": "application/vnd.github+json"}
-          token = os.environ.get("GH_TOKEN")
-          if token:
-              headers["Authorization"] = f"Bearer {token}"
-          req = urllib.request.Request(api, headers=headers)
-          release = json.loads(urllib.request.urlopen(req, timeout=20).read())
+          APPS = [
+              {
+                  "repo": "onurcee1/ClipDeck",
+                  "manifest": "bucket/clipdeck.json",
+                  "assets": ["ClipDeck-windows-x64.exe"],
+              },
+              {
+                  "repo": "onurcee1/EnvGuard",
+                  "manifest": "bucket/envguard.json",
+                  "assets": ["EnvGuard-windows-x64.exe", "envguard-cli-windows-x64.exe"],
+              },
+          ]
 
-          tag = release["tag_name"]
-          version = tag.lstrip("v")
-          asset = next((a for a in release["assets"] if a["name"] == "ClipDeck-windows-x64.exe"), None)
-          if not asset:
-              raise SystemExit("ClipDeck-windows-x64.exe not found in latest release")
+          def gh_headers():
+              h = {"User-Agent": "scoop-bucket-updater", "Accept": "application/vnd.github+json"}
+              tok = os.environ.get("GH_TOKEN")
+              if tok:
+                  h["Authorization"] = f"Bearer {tok}"
+              return h
 
-          digest = asset.get("digest") or ""
-          if digest.startswith("sha256:"):
-              sha256 = digest.split(":", 1)[1].lower()
-          else:
+          def asset_sha256(asset):
+              digest = asset.get("digest") or ""
+              if digest.startswith("sha256:"):
+                  return digest.split(":", 1)[1].lower()
               dl_req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "scoop-bucket-updater"})
               blob = urllib.request.urlopen(dl_req, timeout=60).read()
-              sha256 = hashlib.sha256(blob).hexdigest().lower()
-
-          manifest_path = Path("bucket/clipdeck.json")
-          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-          changed = (
-              manifest.get("version") != version
-              or manifest["architecture"]["64bit"].get("hash") != sha256
-              or manifest["architecture"]["64bit"].get("url") != asset["browser_download_url"]
-          )
-          if not changed:
-              print(f"Already up to date: {version}")
-              raise SystemExit(0)
-
-          manifest["version"] = version
-          manifest["architecture"]["64bit"]["url"] = asset["browser_download_url"]
-          manifest["architecture"]["64bit"]["hash"] = sha256
-          manifest_path.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+              return hashlib.sha256(blob).hexdigest().lower()
 
           readme_path = Path("README.md")
           readme = readme_path.read_text(encoding="utf-8")
-          readme_new = re.sub(r"(`v[0-9]+\.[0-9]+\.[0-9]+`)", f"`v{version}`", readme, count=1)
-          readme_path.write_text(readme_new, encoding="utf-8")
-          print(f"Updated clipdeck manifest to {version} ({sha256})")
+
+          for app in APPS:
+              api = f"https://api.github.com/repos/{app['repo']}/releases/latest"
+              release = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers=gh_headers()), timeout=20).read())
+              version = release["tag_name"].lstrip("v")
+              by_name = {a["name"]: a for a in release["assets"]}
+              urls, hashes = [], []
+              missing = False
+              for name in app["assets"]:
+                  a = by_name.get(name)
+                  if not a:
+                      print(f"Skipping {app['repo']}: missing {name}")
+                      missing = True
+                      break
+                  urls.append(a["browser_download_url"])
+                  hashes.append(asset_sha256(a))
+              if missing:
+                  continue
+
+              mp = Path(app["manifest"])
+              manifest = json.loads(mp.read_text(encoding="utf-8"))
+              new_url = urls[0] if len(urls) == 1 else urls
+              new_hash = hashes[0] if len(hashes) == 1 else hashes
+              arch = manifest["architecture"]["64bit"]
+              if manifest.get("version") == version and arch.get("url") == new_url and arch.get("hash") == new_hash:
+                  print(f"{app['repo']} up to date: {version}")
+                  continue
+
+              manifest["version"] = version
+              arch["url"] = new_url
+              arch["hash"] = new_hash
+              mp.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+              pattern = rf"(\(https://github\.com/{re.escape(app['repo'])}\) \|[^|]+\| )`v[0-9]+\.[0-9]+\.[0-9]+`"
+              readme = re.sub(pattern, rf"\1`v{version}`", readme)
+              print(f"Updated {app['repo']} -> v{version}")
+
+          readme_path.write_text(readme, encoding="utf-8")
           PY
 
-      - name: Commit updated manifest
+      - name: Commit updated manifests
         run: |
           if git diff --quiet; then
             echo "No changes to commit."
             exit 0
           fi
-          VERSION=$(python3 -c 'import json; print(json.load(open("bucket/clipdeck.json"))["version"])')
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add bucket/clipdeck.json README.md
-          git commit -m "clipdeck: update to version ${VERSION}"
+          git add bucket/ README.md
+          git commit -m "chore: auto-update Scoop manifests"
           git push

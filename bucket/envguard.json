@@ -1,0 +1,45 @@
+{
+    "version": "0.1.0",
+    "description": "100% offline Rust .env auditor, git-leak detector, .env.example generator & AES-256-GCM encrypted vault backup (GUI + CLI).",
+    "homepage": "https://github.com/onurcee1/EnvGuard",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": [
+                "https://github.com/onurcee1/EnvGuard/releases/download/v0.1.0/EnvGuard-windows-x64.exe",
+                "https://github.com/onurcee1/EnvGuard/releases/download/v0.1.0/envguard-cli-windows-x64.exe"
+            ],
+            "hash": [
+                "cc0d2a56dc4c95c8be877d0e7e76e9db9d3f1b10941be7306521899fdac91077",
+                "c44608b07d9793c4d776d100c35d806c9e696e5c4af1f8507eb43ee3fe635b0d"
+            ]
+        }
+    },
+    "bin": [
+        [
+            "EnvGuard-windows-x64.exe",
+            "envguard"
+        ],
+        [
+            "envguard-cli-windows-x64.exe",
+            "envguard-cli"
+        ]
+    ],
+    "shortcuts": [
+        [
+            "EnvGuard-windows-x64.exe",
+            "EnvGuard"
+        ]
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": [
+                    "https://github.com/onurcee1/EnvGuard/releases/download/v$version/EnvGuard-windows-x64.exe",
+                    "https://github.com/onurcee1/EnvGuard/releases/download/v$version/envguard-cli-windows-x64.exe"
+                ]
+            }
+        }
+    }
+}
