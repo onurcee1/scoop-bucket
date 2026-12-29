@@ -1,0 +1,86 @@
+name: Update ClipDeck Manifest
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-clipdeck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check latest ClipDeck release and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import urllib.request
+          from pathlib import Path
+
+          repo = "onurcee1/ClipDeck"
+          api = f"https://api.github.com/repos/{repo}/releases/latest"
+          headers = {"User-Agent": "scoop-bucket-updater", "Accept": "application/vnd.github+json"}
+          token = os.environ.get("GH_TOKEN")
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+          req = urllib.request.Request(api, headers=headers)
+          release = json.loads(urllib.request.urlopen(req, timeout=20).read())
+
+          tag = release["tag_name"]
+          version = tag.lstrip("v")
+          asset = next((a for a in release["assets"] if a["name"] == "ClipDeck-windows-x64.exe"), None)
+          if not asset:
+              raise SystemExit("ClipDeck-windows-x64.exe not found in latest release")
+
+          digest = asset.get("digest") or ""
+          if digest.startswith("sha256:"):
+              sha256 = digest.split(":", 1)[1].lower()
+          else:
+              dl_req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "scoop-bucket-updater"})
+              blob = urllib.request.urlopen(dl_req, timeout=60).read()
+              sha256 = hashlib.sha256(blob).hexdigest().lower()
+
+          manifest_path = Path("bucket/clipdeck.json")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          changed = (
+              manifest.get("version") != version
+              or manifest["architecture"]["64bit"].get("hash") != sha256
+              or manifest["architecture"]["64bit"].get("url") != asset["browser_download_url"]
+          )
+          if not changed:
+              print(f"Already up to date: {version}")
+              raise SystemExit(0)
+
+          manifest["version"] = version
+          manifest["architecture"]["64bit"]["url"] = asset["browser_download_url"]
+          manifest["architecture"]["64bit"]["hash"] = sha256
+          manifest_path.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+
+          readme_path = Path("README.md")
+          readme = readme_path.read_text(encoding="utf-8")
+          readme_new = re.sub(r"(`v[0-9]+\.[0-9]+\.[0-9]+`)", f"`v{version}`", readme, count=1)
+          readme_path.write_text(readme_new, encoding="utf-8")
+          print(f"Updated clipdeck manifest to {version} ({sha256})")
+          PY
+
+      - name: Commit updated manifest
+        run: |
+          if git diff --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          VERSION=$(python3 -c 'import json; print(json.load(open("bucket/clipdeck.json"))["version"])')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/clipdeck.json README.md
+          git commit -m "clipdeck: update to version ${VERSION}"
+          git push

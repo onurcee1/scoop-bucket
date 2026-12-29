@@ -1,0 +1,32 @@
+{
+    "version": "0.3.0",
+    "description": "Ultra-light native Rust clipboard manager with password-manager blacklist, Win+V privacy flags, auto-paste, local Windows OCR, screenshot history & secret/PII masking.",
+    "homepage": "https://github.com/onurcee1/ClipDeck",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/onurcee1/ClipDeck/releases/download/v0.3.0/ClipDeck-windows-x64.exe",
+            "hash": "2015d49c1d5eb087cebfada90ee4b1aa497b4596706eb5bfa46d39b021e98e3b"
+        }
+    },
+    "bin": [
+        [
+            "ClipDeck-windows-x64.exe",
+            "clipdeck"
+        ]
+    ],
+    "shortcuts": [
+        [
+            "ClipDeck-windows-x64.exe",
+            "ClipDeck"
+        ]
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/onurcee1/ClipDeck/releases/download/v$version/ClipDeck-windows-x64.exe"
+            }
+        }
+    }
+}
